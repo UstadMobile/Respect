@@ -14,29 +14,21 @@ import world.respect.lib.xapi.exceptions.XapiException
 import world.respect.lib.xapi.model.XapiDocument
 import world.respect.lib.xapi.model.XapiDocumentByteArrayImpl
 import world.respect.lib.xapi.nanohttpd.XapiNanoHttpdApp.Companion.ENDPOINT_SEGMENT_INDEX
-import java.io.File
+import world.respect.lib.xapi.nanohttpd.request.ParsedIHTTPSession
 import kotlin.time.Clock
 
-fun NanoHTTPD.IHTTPSession.bodyAsBytes(): ByteArray? {
-    val bodyMap = mutableMapOf<String,String>()
-    parseBody(bodyMap)
+/**
+ * Determine if this request is an Alternative Request Syntax request as per:
+ * https://github.com/adlnet/xAPI-Spec/blob/master/xAPI-Communication.md#13-alternate-request-syntax
+ */
+fun NanoHTTPD.IHTTPSession.isAlternativeRequestSyntax(): Boolean {
+    if(method != Method.POST)
+        return false
 
-    return if(method == Method.PUT) {
-        //NanoHTTPD will always put the content of a PUT body into a temp file, with the path in the "content" key
-        val tmpFileName = bodyMap["content"]
-        tmpFileName?.let { File(it).readBytes() }
-    }else if(method == Method.POST) {
-        //NanoHTTPD will put small (less than 1024 bytes) content into the memory, otherwise it will make a file
-        val mapContent = bodyMap["postData"] ?: return null
-        val tmpFile = File(mapContent)
-        if(tmpFile.exists()) {
-            tmpFile.readBytes()
-        }else {
-            mapContent.encodeToByteArray()
-        }
-    }else {
-        null
-    }
+    //As per the spec: if this is an alternative request syntax request, then the query string
+    //must contain the parameter "method" (lower case), and no other parameters.
+    return queryParameterString != null && queryParameterString.contains("method=")
+            && !queryParameterString.contains("&")
 }
 
 /**
@@ -63,12 +55,12 @@ fun NanoHTTPD.IHTTPSession.parametersAsKtorParams(): Parameters {
     return ParametersImpl(parameters.toMap())
 }
 
-fun NanoHTTPD.IHTTPSession.bodyAsXapiDocument(): XapiDocument {
+fun ParsedIHTTPSession.bodyAsXapiDocument(): XapiDocument {
     return XapiDocumentByteArrayImpl(
         type = headers["content-type"]
             ?: throw XapiException(400, "bodyAsXapiDocument: request has no content-type"),
         updated = headers["last-modified"]?.fromHttpToGmtDate() ?: Clock.System.now().toGMTDate(),
-        contents = bodyAsBytes()
+        contents = bodyBytes()
             ?: throw XapiException(400, "bodyAsXapiDocument: request has no body"),
     )
 }

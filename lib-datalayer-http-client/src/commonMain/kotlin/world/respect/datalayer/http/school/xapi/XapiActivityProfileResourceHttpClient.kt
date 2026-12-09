@@ -12,6 +12,8 @@ import world.respect.datalayer.ext.bodyAsXapiDocument
 import world.respect.datalayer.ext.getAsDataLoadState
 import world.respect.datalayer.ext.getDataLoadResultAsFlow
 import world.respect.datalayer.ext.useTokenProvider
+import world.respect.datalayer.http.ext.useDataLoadParams
+import world.respect.datalayer.http.ext.useRetryOnExceptionOrServerErrors
 import world.respect.datalayer.http.school.xapi.ext.setXapiDocumentBody
 import world.respect.datalayer.http.school.xapi.ext.throwXapiExceptionIfNotSuccessful
 import world.respect.lib.dataloadstate.DataLoadParams
@@ -45,8 +47,10 @@ class XapiActivityProfileResourceHttpClient(
         return httpClient.getAsDataLoadState<List<String>>(
             url = params.urlWithParams(),
         ) {
+            useDataLoadParams(dataLoadParams)
+
             useTokenProvider(tokenProvider)
-            headers.appendAll(dataLoadParams.requestHeaders)
+            useRetryOnExceptionOrServerErrors()
         }
     }
 
@@ -60,8 +64,10 @@ class XapiActivityProfileResourceHttpClient(
                 it.bodyAsXapiDocument()
             }
         ) {
+            useDataLoadParams(dataLoadParams)
+
             useTokenProvider(tokenProvider)
-            headers.appendAll(dataLoadParams.requestHeaders)
+            useRetryOnExceptionOrServerErrors()
         }
     }
 
@@ -73,8 +79,10 @@ class XapiActivityProfileResourceHttpClient(
             urlFn = { params.urlWithParams() },
             bodyAdapter = { it.bodyAsXapiDocument() },
         ) {
+            useDataLoadParams(dataLoadParams)
+
             useTokenProvider(tokenProvider)
-            headers.appendAll(dataLoadParams.requestHeaders)
+            useRetryOnExceptionOrServerErrors()
         }
     }
 

@@ -1,6 +1,5 @@
 package world.respect.lib.xapi.nanohttpd.resources
 
-import fi.iki.elonen.NanoHTTPD
 import fi.iki.elonen.NanoHTTPD.Method
 import fi.iki.elonen.NanoHTTPD.Response
 import fi.iki.elonen.NanoHTTPD.newFixedLengthResponse
@@ -19,10 +18,10 @@ import world.respect.lib.xapi.model.XapiStatementResult
 import world.respect.lib.xapi.nanohttpd.NanoHttpdXapiResponder
 import world.respect.lib.xapi.nanohttpd.XapiNanoHttpdApp.Companion.ENDPOINT_SEGMENT_INDEX
 import world.respect.lib.xapi.nanohttpd.ext.addXapiCORSHeaders
-import world.respect.lib.xapi.nanohttpd.ext.bodyAsBytes
 import world.respect.lib.xapi.nanohttpd.ext.provideXapiResourceForSession
 import world.respect.lib.xapi.nanohttpd.ext.toFixedLengthResponse
 import world.respect.lib.xapi.nanohttpd.logResponse
+import world.respect.lib.xapi.nanohttpd.request.ParsedIHTTPSession
 import world.respect.lib.xapi.resources.XapiStatementsResource
 import java.io.ByteArrayInputStream
 import kotlin.uuid.Uuid
@@ -33,9 +32,9 @@ class StatementResourceResponder(
 ): NanoHttpdXapiResponder {
 
     override suspend fun serveXapiEndpoint(
-        session: NanoHTTPD.IHTTPSession,
+        session: ParsedIHTTPSession,
         pathSegments: List<String>
-    ): NanoHTTPD.Response {
+    ): Response {
         val xapiResource = resourceProvider.provideXapiResourceForSession(session)
 
         val nextSegment = pathSegments[ENDPOINT_SEGMENT_INDEX + 1]
@@ -64,7 +63,7 @@ class StatementResourceResponder(
 
             Method.POST -> {
                 xapiResource.statements.post(
-                    list = session.bodyAsBytes()?.let { bodyBytes ->
+                    list = session.bodyBytes()?.let { bodyBytes ->
                         json.decodeFromString(
                             deserializer = XapiSingleItemToListSerializer,
                             string = bodyBytes.decodeToString()
@@ -85,7 +84,7 @@ class StatementResourceResponder(
                     statementId = session.parameters["statementId"]?.first()?.let {
                         Uuid.parse(it)
                     } ?: throw IllegalArgumentException("Statements PUT requires statementId"),
-                    statement = session.bodyAsBytes()?.decodeToString()?.let {
+                    statement = session.bodyBytes()?.decodeToString()?.let {
                         json.decodeFromString(XapiStatement.serializer(), it)
                     }?.asAssignmentRecipeStmtIfIdNotNull(assignmentActivityId)
                         ?: throw IllegalArgumentException("No body")

@@ -10,6 +10,9 @@ import world.respect.lib.xapi.OpenEelXapiConstants.ASSIGNMENT_XAPI_SEGMENT
 import world.respect.lib.xapi.XapiResourceProvider
 import world.respect.lib.xapi.exceptions.XapiException
 import world.respect.lib.xapi.nanohttpd.ext.addXapiCORSHeaders
+import world.respect.lib.xapi.nanohttpd.ext.isAlternativeRequestSyntax
+import world.respect.lib.xapi.nanohttpd.request.AlternativeRequestSyntaxAdapter
+import world.respect.lib.xapi.nanohttpd.request.BodyMapIHTTPSession
 import world.respect.lib.xapi.nanohttpd.resources.StatementResourceResponder
 import world.respect.lib.xapi.nanohttpd.resources.XapiActivityProfileResourceResponder
 import world.respect.lib.xapi.nanohttpd.resources.XapiAgentProfileResourceResponder
@@ -76,10 +79,26 @@ class XapiNanoHttpdApp(
         }
     }
 
+    /**
+     * [XapiNanoHttpdApp] is used as an embedded local server: there is nothing to gain from
+     * compressing responses. Compressing responses also makes it impossible to predict the length
+     * the Response, meaning Content-Length headers are no longer effective and may interfere with
+     * handling keep-alive connections.
+     */
+    override fun useGzipWhenAccepted(r: Response): Boolean {
+        return false
+    }
+
     private fun serveXapiEndpoint(
         session: IHTTPSession,
         pathSegments: List<String>,
     ): Response {
+        val parsedSession = if(session.isAlternativeRequestSyntax()) {
+            AlternativeRequestSyntaxAdapter(session)
+        }else {
+            BodyMapIHTTPSession(session)
+        }
+
         val firstResourceSegmentIndex = if(
             pathSegments[ENDPOINT_SEGMENT_INDEX + 1] == ASSIGNMENT_XAPI_SEGMENT
         ) {
@@ -88,7 +107,7 @@ class XapiNanoHttpdApp(
             ENDPOINT_SEGMENT_INDEX + 1
         }
 
-        if(session.method == Method.OPTIONS) {
+        if(parsedSession.method == Method.OPTIONS) {
             return newFixedLengthResponse(
                 Response.Status.NO_CONTENT,
                 "application/json",
@@ -107,34 +126,34 @@ class XapiNanoHttpdApp(
             try {
                 Napier.i(
                     tag = LOGTAG,
-                    message = "${session.method} ${session.uri}"
+                    message = "${parsedSession.method} ${parsedSession.uri}"
                 )
 
                 when {
                     resourceSegment1 == XapiStatementsResource.ENDPOINT_NAME -> {
-                        statementResourceResponder.serveXapiEndpoint(session, pathSegments)
+                        statementResourceResponder.serveXapiEndpoint(parsedSession, pathSegments)
                     }
 
                     (resourceSegment1 == "activities" && resourceSegment2 == XapiStateResource.ENDPOINT_NAME) ||
                         resourceSegment1 == XapiStateResource.ENDPOINT_NAME -> {
-                        stateResourceResponder.serveXapiEndpoint(session, pathSegments)
+                        stateResourceResponder.serveXapiEndpoint(parsedSession, pathSegments)
                     }
 
                     resourceSegment1 == "activities" && resourceSegment2 == XapiActivityProfileResource.ENDPOINT_NAME -> {
-                        activityProfileResourceResponder.serveXapiEndpoint(session, pathSegments)
+                        activityProfileResourceResponder.serveXapiEndpoint(parsedSession, pathSegments)
                     }
 
                     resourceSegment1 == "agents" && resourceSegment2 == XapiAgentProfileResource.ENDPOINT_NAME -> {
-                        agentProfileResourceResponder.serveXapiEndpoint(session, pathSegments)
+                        agentProfileResourceResponder.serveXapiEndpoint(parsedSession, pathSegments)
                     }
 
                     else -> {
                         newFixedLengthResponse(
                             Response.Status.NOT_FOUND,
                             "text/plain",
-                            "not found: ${session.uri}"
+                            "not found: ${parsedSession.uri}"
                         ).also {
-                            it.addXapiCORSHeaders(session)
+                            it.addXapiCORSHeaders(parsedSession)
                         }
                     }
                 }
@@ -145,7 +164,7 @@ class XapiNanoHttpdApp(
 
                 Napier.e(
                     tag = LOGTAG,
-                    message = "Error serving: ${session.method} ${session.uri} (status=$responseStatus)",
+                    message = "Error serving: ${parsedSession.method} ${parsedSession.uri} (status=$responseStatus)",
                     throwable = e,
                 )
 
@@ -154,7 +173,8 @@ class XapiNanoHttpdApp(
                     "text/plain",
                     e.message ?: "No error message",
                 ).also {
-                    it.addXapiCORSHeaders(session)
+                    it.addXapiCORSHeaders(parsedSession)
+                    it.closeConnection(true)
                 }
             }
         }

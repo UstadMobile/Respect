@@ -2,6 +2,7 @@ plugins {
     id("java-library")
     id("application")
     alias(libs.plugins.kotlinJvm)
+    alias(libs.plugins.shadow)
 }
 
 application {
